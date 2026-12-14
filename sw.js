@@ -1,4 +1,4 @@
-const VERSION='1.1.0-beta.14';
+const VERSION='1.1.0-beta.15';
 const CACHE='KitchenLog-'+VERSION;
 const FILES=['index.html','app.js','sw.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const url=f=>new URL(f,self.registration.scope).href;
