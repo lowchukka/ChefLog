@@ -33,7 +33,7 @@ function toolTimerView(t,now=Date.now()){let value=t.value,status=t.status;if(st
 function toolTimerChange(t,action,now=Date.now(),delta=0){const v=toolTimerView(t,now);let out={...v,anchor:0};if(action==='start'&&['ready','paused'].includes(v.status)){out.status='running';out.anchor=t.kind==='countdown'?now+v.value:now;}else if(action==='pause'&&v.status==='running'){out.status='paused';}else if(action==='reset'){out.status='ready';out.value=t.kind==='countdown'?t.duration:0;out.elapsed=0;}else if(action==='finish'&&t.kind==='stopwatch'&&['running','paused'].includes(v.status)){out.status='done';out.anchor=now;}else if(action==='adjust'&&t.kind==='countdown'&&['ready','running','paused'].includes(v.status)){out.value=Math.min(TOOL_MAX_MS,Math.max(0,v.value+delta));if(out.value===0){out.status='done';out.anchor=now;}else if(v.status==='running')out.anchor=now+out.value;else if(v.status==='ready')out.status='paused';}else return t;return out;}
 function toolClock(ms,kind='countdown'){const sec=Math.max(0,kind==='countdown'?Math.ceil(ms/1000):Math.floor(ms/1000));const p=n=>String(n).padStart(2,'0');return `${p(Math.floor(sec/3600))}:${p(Math.floor(sec/60)%60)}:${p(sec%60)}`;}
 
-const VERSION='1.1.0-rc.4';
+const VERSION='1.1.0-rc.5';
 const MODULES=[['recipes','Rezepte','Meine Sammlung','book'],['baking','Backen','Teig & Rezepturen','wheat'],['tools','Küchenrechner','Mengen & Einheiten','calculator'],['logs','Protokolle','Versuche & Ergebnisse','clipboard'],['equipment','Kücheninventar','Geräte & Zubehör','pot'],['pantry','Vorräte','Lager & Bestände','box'],['plan','Menüplanung','Gerichte & Wochenplan','calendar'],['shopping','Einkaufsliste','Zutaten & Einkauf','cart'],['library-ideas','Rezeptideen','Rezepte vormerken','bulb'],['library-wishes','Wunschliste','Geplante Anschaffungen','heart'],['library-boards','Pinnwände','Visuelle Sammlungen','grid'],['drinks','Getränke','Kaffee, Tee & Drinks','coffee'],['library-links','Links','Gespeicherte Webseiten','link'],['library-lists','Listen','Einfache Checklisten','checklist'],['library-notes','Notizen','Gedanken & Küchenwissen','note-page']];
 const LIBRARY_HOME_TABS={'library-ideas':'ideas','library-wishes':'wishes','library-boards':'boards','library-links':'links','library-lists':'lists','library-notes':'notes'};
 // Quick access is a projection of the saved module order, not a second copy of a module.
@@ -337,6 +337,15 @@ function contentAppearanceMarkup(d,fallback){
  <section class="content-tab-panel" data-appearance-panel="symbol"><div class="content-picker-scroll" tabindex="0" aria-label="Symbolbibliothek"><div class="content-symbol-options"></div></div></section>
  <section class="content-tab-panel" data-appearance-panel="color" hidden><div class="content-picker-scroll" tabindex="0" aria-label="Farbauswahl"><div class="content-color-options"></div><details class="ui-help content-custom"><summary>Individuelle Farbe</summary><label>Individuelle Farbe (HEX)<input class="content-hex" value="${color}" maxlength="7" pattern="#[0-9a-fA-F]{6}"></label><label>Farbauswahl (System)<input class="content-native-color" type="color" value="${color}"></label><label>HSL (H, S%, L%)<input class="content-hsl" placeholder="210, 35, 55"></label></details></div></section></dialog></details>`;
 }
+// Group the existing catalogue in its original category order, retaining the
+// recent-symbol shortcut without duplicating any entry or introducing filters.
+function contentSymbolGroups(recentKeys=[]){
+ const byKey=new Map(CONTENT_SYMBOLS.map(x=>[x.key,x]));
+ const recent=[...new Set(recentKeys)].filter(k=>byKey.has(k));
+ const used=new Set(recent),groups=new Map();
+ for(const x of CONTENT_SYMBOLS){if(!groups.has(x.group))groups.set(x.group,[]);if(!used.has(x.key))groups.get(x.group).push(x);}
+ return [...(recent.length?[{label:'Zuletzt verwendet',items:recent.map(k=>byKey.get(k))}]:[]),...Array.from(groups,([label,items])=>({label,items})).filter(g=>g.items.length)];
+}
 function bindContentAppearance(form){
  const p=form.querySelector('.content-picker');if(!p)return;
  const sym=p.querySelector('[name=symbol]'),col=p.querySelector('[name=color]'),hex=p.querySelector('.content-hex'),native=p.querySelector('.content-native-color'),dialog=p.querySelector('.content-picker-dialog');
@@ -344,8 +353,7 @@ function bindContentAppearance(form){
  const scrollers=Object.fromEntries(Object.entries(panels).map(([k,el])=>[k,el.querySelector('.content-picker-scroll')]));
  let recent=caRecent(),active='symbol';const scroll={symbol:0,color:0};
  // Keep catalogue order stable throughout this editor; history leads the next editor.
- const keys=[...new Set([...recent.symbols,...CONTENT_SYMBOLS.map(x=>x.key)])];
- const byKey=new Map(CONTENT_SYMBOLS.map(x=>[x.key,x]));
+ const groups=contentSymbolGroups(recent.symbols);
  const palette=[...new Set([...recent.colors.map(c=>c.toUpperCase()),...CONTENT_PALETTE.flatMap(([,items])=>items),col.value.toUpperCase()])].filter(caHex);
  const swatch=c=>`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="${c}"/></svg>`;
  const preview=()=>{const svg=contentIcon({symbol:sym.value,color:col.value},'note-page');p.querySelector('.content-preview').innerHTML=svg;p.querySelector('.content-live-icon').innerHTML=svg;p.querySelector('.content-live-name').textContent=(CONTENT_SYMBOLS.find(x=>x.key===sym.value)?.label??sym.value)+' · '+col.value;p.querySelector('.content-current-color').innerHTML=swatch(col.value);};
@@ -353,7 +361,7 @@ function bindContentAppearance(form){
  const remember=(type,v)=>{recent[type]=[v,...recent[type].filter(x=>x!==v)].slice(0,8);try{localStorage.setItem('KitchenLog.contentAppearance.v1',JSON.stringify(recent));}catch{}};
  const symbolButton=x=>`<button type="button" data-pick-symbol="${x.key}" title="${caEscape(x.label)}" aria-label="${caEscape(x.label)}" aria-pressed="${x.key===sym.value}">${x.key===sym.value?contentIcon({symbol:x.key,color:col.value},x.key):contentSymbolSVG(x.key)}</button>`;
  const colorButton=c=>`<button type="button" data-pick-color="${c}" aria-label="${c}" aria-pressed="${c===col.value.toUpperCase()}">${swatch(c)}</button>`;
- const symbolGrid=p.querySelector('.content-symbol-options');symbolGrid.innerHTML=`<div class="content-picker-grid">${keys.map(k=>symbolButton(byKey.get(k))).join('')}</div>`;
+ const symbolGrid=p.querySelector('.content-symbol-options');symbolGrid.innerHTML=`<div class="content-picker-grid">${groups.map(g=>`<h3 class="content-symbol-heading">${caEscape(g.label)}</h3>${g.items.map(symbolButton).join('')}`).join('')}</div>`;
  const colorGrid=p.querySelector('.content-color-options');colorGrid.innerHTML=`<div class="content-picker-grid colors">${palette.map(colorButton).join('')}</div>`;
  const symbols=()=>{for(const b of symbolGrid.querySelectorAll('button[aria-pressed=true],button[data-pick-symbol="'+sym.value+'"]')){const k=b.dataset.pickSymbol,selected=k===sym.value;b.setAttribute('aria-pressed',String(selected));b.innerHTML=selected?contentIcon({symbol:k,color:col.value},k):contentSymbolSVG(k);}};
  const colors=()=>{const current=col.value.toUpperCase();let button=colorGrid.querySelector('[data-pick-color="'+current+'"]');if(!button){colorGrid.firstElementChild.insertAdjacentHTML('beforeend',colorButton(current));button=colorGrid.querySelector('[data-pick-color="'+current+'"]');}for(const b of colorGrid.querySelectorAll('button[aria-pressed=true]'))b.setAttribute('aria-pressed','false');button.setAttribute('aria-pressed','true');};
@@ -974,7 +982,7 @@ function globalSearchIndex(state){
 }
 function matchGlobalSearch(index,query){const q=searchText(query).trim();if(!q)return [];const terms=q.split(/\s+/);return index.filter(r=>terms.every(t=>r.haystack.includes(t))).sort((a,b)=>{const rank=r=>searchText(r.title)===q?0:searchText(r.title).startsWith(q)?1:searchText(r.title).includes(q)?2:3;return rank(a)-rank(b)||a.title.localeCompare(b.title,'de');});}
 
-const APP_VERSION='1.1.0-rc.4';
+const APP_VERSION='1.1.0-rc.5';
 const $=s=>document.querySelector(s), main=$('#main');
 // Focus feedback for actual keyboard navigation, not iOS touch/programmatic focus.
 for(const type of ['pointerdown','touchstart'])document.addEventListener(type,()=>delete document.documentElement.dataset.keyboardFocus,{capture:true,passive:true});
