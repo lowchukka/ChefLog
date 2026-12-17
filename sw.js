@@ -1,4 +1,4 @@
-const VERSION='1.4.11';
+const VERSION='1.4.12';
 const CACHE='ChefLog-'+VERSION;
 const FILES=['index.html','app.js','sw.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const url=f=>new URL(f,self.registration.scope).href;
